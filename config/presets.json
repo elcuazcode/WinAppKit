@@ -1,0 +1,19 @@
+{
+    "Standard": {
+        "content": "Standard",
+        "description": "Base toolset for every new computer.",
+        "apps": [
+            "chocolatey",
+            "scoop",
+            "unigetui",
+            "firefox",
+            "ungoogledchromium",
+            "everything",
+            "conemu",
+            "cmder",
+            "bitvise",
+            "tailscale",
+            "wsldebian"
+        ]
+    }
+}

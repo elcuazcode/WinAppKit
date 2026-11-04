@@ -1,0 +1,202 @@
+{
+    "chocolatey": {
+        "category": "Package Managers",
+        "content": "Chocolatey",
+        "description": "Windows package manager. Required for apps not published in winget (e.g. Cmder).",
+        "link": "https://chocolatey.org/",
+        "winget": "na",
+        "choco": "na",
+        "script": "Chocolatey"
+    },
+    "scoop": {
+        "category": "Package Managers",
+        "content": "Scoop",
+        "description": "Command-line installer for portable tools. Installs for the current (elevated) user profile.",
+        "link": "https://scoop.sh/",
+        "winget": "na",
+        "choco": "na",
+        "script": "Scoop"
+    },
+    "unigetui": {
+        "category": "Package Managers",
+        "content": "UniGetUI",
+        "description": "Graphical front end for winget, Chocolatey and Scoop. Lets you update and manage installed apps.",
+        "link": "https://www.marticliment.com/unigetui/",
+        "winget": "Devolutions.UniGetUI",
+        "choco": "wingetui"
+    },
+    "firefox": {
+        "category": "Browsers",
+        "content": "Firefox",
+        "description": "Mozilla Firefox web browser.",
+        "link": "https://www.mozilla.org/firefox/",
+        "winget": "Mozilla.Firefox",
+        "choco": "firefox"
+    },
+    "ungoogledchromium": {
+        "category": "Browsers",
+        "content": "Ungoogled Chromium",
+        "description": "Chromium without Google integration or telemetry.",
+        "link": "https://github.com/ungoogled-software/ungoogled-chromium",
+        "winget": "eloston.ungoogled-chromium",
+        "choco": "ungoogled-chromium"
+    },
+    "terminal": {
+        "category": "Terminals & Remote Access",
+        "content": "Windows Terminal",
+        "description": "Microsoft's modern tabbed terminal for PowerShell, CMD and WSL.",
+        "link": "https://github.com/microsoft/terminal",
+        "winget": "Microsoft.WindowsTerminal",
+        "choco": "microsoft-windows-terminal"
+    },
+    "powershell": {
+        "category": "Terminals & Remote Access",
+        "content": "PowerShell 7",
+        "description": "Current cross-platform PowerShell, installed side by side with Windows PowerShell 5.1.",
+        "link": "https://github.com/PowerShell/PowerShell",
+        "winget": "Microsoft.PowerShell",
+        "choco": "powershell-core"
+    },
+    "conemu": {
+        "category": "Terminals & Remote Access",
+        "content": "ConEmu",
+        "description": "Tabbed console emulator for Windows.",
+        "link": "https://conemu.github.io/",
+        "winget": "Maximus5.ConEmu",
+        "choco": "conemu"
+    },
+    "cmder": {
+        "category": "Terminals & Remote Access",
+        "content": "Cmder",
+        "description": "Portable console emulator built on ConEmu. Not in winget: installed with Chocolatey.",
+        "link": "https://cmder.app/",
+        "winget": "na",
+        "choco": "cmder"
+    },
+    "bitvise": {
+        "category": "Terminals & Remote Access",
+        "content": "Bitvise SSH Client",
+        "description": "SSH, SFTP and tunneling client.",
+        "link": "https://www.bitvise.com/ssh-client",
+        "winget": "Bitvise.SSH.Client",
+        "choco": "bitvise-ssh-client"
+    },
+    "putty": {
+        "category": "Terminals & Remote Access",
+        "content": "PuTTY",
+        "description": "Lightweight SSH and serial client. Useful for switch and firewall consoles.",
+        "link": "https://www.chiark.greenend.org.uk/~sgtatham/putty/",
+        "winget": "PuTTY.PuTTY",
+        "choco": "putty"
+    },
+    "winscp": {
+        "category": "Terminals & Remote Access",
+        "content": "WinSCP",
+        "description": "SFTP, SCP and FTP client for file transfer.",
+        "link": "https://winscp.net/",
+        "winget": "WinSCP.WinSCP",
+        "choco": "winscp"
+    },
+    "tailscale": {
+        "category": "Terminals & Remote Access",
+        "content": "Tailscale",
+        "description": "WireGuard-based mesh VPN. Installs the client only; joining the tailnet is a separate step.",
+        "link": "https://tailscale.com/",
+        "winget": "Tailscale.Tailscale",
+        "choco": "tailscale"
+    },
+    "everything": {
+        "category": "Utilities",
+        "content": "Everything",
+        "description": "Instant file and folder search by name.",
+        "link": "https://www.voidtools.com/",
+        "winget": "voidtools.Everything",
+        "choco": "everything"
+    },
+    "7zip": {
+        "category": "Utilities",
+        "content": "7-Zip",
+        "description": "File archiver supporting zip, 7z, rar, tar and more.",
+        "link": "https://www.7-zip.org/",
+        "winget": "7zip.7zip",
+        "choco": "7zip"
+    },
+    "notepadplusplus": {
+        "category": "Utilities",
+        "content": "Notepad++",
+        "description": "Text and code editor for logs, configs and scripts.",
+        "link": "https://notepad-plus-plus.org/",
+        "winget": "Notepad++.Notepad++",
+        "choco": "notepadplusplus"
+    },
+    "powertoys": {
+        "category": "Utilities",
+        "content": "PowerToys",
+        "description": "Microsoft utilities: hosts file editor, file locksmith, environment variables, and more.",
+        "link": "https://github.com/microsoft/PowerToys",
+        "winget": "Microsoft.PowerToys",
+        "choco": "powertoys"
+    },
+    "treesize": {
+        "category": "Utilities",
+        "content": "TreeSize Free",
+        "description": "Shows which folders use the most disk space.",
+        "link": "https://www.jam-software.com/treesize_free",
+        "winget": "JAMSoftware.TreeSize.Free",
+        "choco": "treesizefree"
+    },
+    "sysinternals": {
+        "category": "Diagnostics & Network",
+        "content": "Sysinternals Suite",
+        "description": "Process Explorer, Autoruns, TCPView, PsExec and the rest of the Sysinternals tools.",
+        "link": "https://learn.microsoft.com/sysinternals/",
+        "winget": "Microsoft.Sysinternals.Suite",
+        "choco": "sysinternals"
+    },
+    "hwinfo": {
+        "category": "Diagnostics & Network",
+        "content": "HWiNFO",
+        "description": "Detailed hardware inventory and sensor monitoring.",
+        "link": "https://www.hwinfo.com/",
+        "winget": "REALiX.HWiNFO",
+        "choco": "hwinfo"
+    },
+    "crystaldiskinfo": {
+        "category": "Diagnostics & Network",
+        "content": "CrystalDiskInfo",
+        "description": "Disk health (S.M.A.R.T.) and temperature.",
+        "link": "https://crystalmark.info/",
+        "winget": "CrystalDewWorld.CrystalDiskInfo",
+        "choco": "crystaldiskinfo"
+    },
+    "advancedipscanner": {
+        "category": "Diagnostics & Network",
+        "content": "Advanced IP Scanner",
+        "description": "LAN scanner that lists devices, open shares and RDP/HTTP services.",
+        "link": "https://www.advanced-ip-scanner.com/",
+        "winget": "Famatech.AdvancedIPScanner",
+        "choco": "advanced-ip-scanner"
+    },
+    "wsldebian": {
+        "category": "WSL (restart required)",
+        "content": "WSL2 + Debian",
+        "description": "Enables WSL2 and installs Debian. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "link": "https://learn.microsoft.com/windows/wsl/",
+        "winget": "na",
+        "choco": "na",
+        "script": "WSL",
+        "distro": "Debian",
+        "restart": true
+    },
+    "wslarch": {
+        "category": "WSL (restart required)",
+        "content": "WSL2 + Arch Linux",
+        "description": "Enables WSL2 and installs Arch Linux. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "link": "https://wiki.archlinux.org/title/Install_Arch_Linux_on_WSL",
+        "winget": "na",
+        "choco": "na",
+        "script": "WSL",
+        "distro": "archlinux",
+        "restart": true
+    }
+}
