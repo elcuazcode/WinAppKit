@@ -2,12 +2,12 @@
 .NOTES
     Name         : WinAppKit
     Author       : WinAppKit contributors
-    Version      : 26.11.04.1657
+    Version      : 26.11.04.1702
     Based on     : ChrisTitusTech/winutil (MIT) - https://github.com/ChrisTitusTech/winutil
     Usage        : irm https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1 | iex
 #>
 
-$script:WAKVersion   = "26.11.04.1657"
+$script:WAKVersion   = "26.11.04.1702"
 $script:WAKSourceUrl = "https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1"
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
@@ -1028,7 +1028,7 @@ $sync.configs.applications = @'
     "chocolatey": {
         "category": "Package Managers",
         "content": "Chocolatey",
-        "description": "Windows package manager. Required for apps installed through it (e.g. Cmder, Nmap).",
+        "description": "Windows package manager. Required for apps installed through it (e.g. Cmder).",
         "link": "https://chocolatey.org/",
         "winget": "na",
         "choco": "na",
@@ -1147,14 +1147,6 @@ $sync.configs.applications = @'
         "winget": "Devolutions.RemoteDesktopManager",
         "choco": "rdm"
     },
-    "mremoteng": {
-        "category": "Terminals & Remote Access",
-        "content": "mRemoteNG",
-        "description": "Open source tabbed connection manager for RDP, SSH and VNC. Set a master password for saved connections.",
-        "link": "https://mremoteng.org/",
-        "winget": "mRemoteNG.mRemoteNG",
-        "choco": "mremoteng"
-    },
     "everything": {
         "category": "Utilities",
         "content": "Everything",
@@ -1227,22 +1219,6 @@ $sync.configs.applications = @'
         "winget": "Famatech.AdvancedIPScanner",
         "choco": "advanced-ip-scanner"
     },
-    "wireshark": {
-        "category": "Diagnostics & Network",
-        "content": "Wireshark",
-        "description": "Network protocol analyzer. Packet capture needs Npcap, which must be installed separately from npcap.com.",
-        "link": "https://www.wireshark.org/",
-        "winget": "WiresharkFoundation.Wireshark",
-        "choco": "wireshark"
-    },
-    "nmap": {
-        "category": "Diagnostics & Network",
-        "content": "Nmap",
-        "description": "Network and port scanner. Installed with Chocolatey for a current version. Some scans need Npcap.",
-        "link": "https://nmap.org/",
-        "winget": "na",
-        "choco": "nmap"
-    },
     "winmtr": {
         "category": "Diagnostics & Network",
         "content": "WinMTR",
@@ -1309,7 +1285,6 @@ $sync.configs.presets = @'
             "bitviseserver",
             "tailscale",
             "rdm",
-            "mremoteng",
             "wsldebian",
             "wslarch"
         ]
