@@ -41,9 +41,13 @@ $parts.Add("`$inputXML = @'`r`n$xaml`r`n'@")
 
 $parts.Add((Get-Content -Path "scripts\main.ps1" -Raw))
 
-# UTF-8 with BOM so Windows PowerShell 5.1 reads non-ASCII characters correctly from disk
-$utf8Bom = [System.Text.UTF8Encoding]::new($true)
-[System.IO.File]::WriteAllText($output, ($parts -join "`r`n"), $utf8Bom)
+# No BOM: irm | iex keeps it as part of the first token, so the header comment runs as commands.
+# Without a BOM Windows PowerShell 5.1 misreads non-ASCII from disk, so the build must stay ASCII.
+$content = $parts -join "`r`n"
+if ($content -match '[^\x00-\x7F]') {
+    throw "Build contains non-ASCII characters: '$($Matches[0])'. Use ASCII only."
+}
+[System.IO.File]::WriteAllText($output, $content, [System.Text.UTF8Encoding]::new($false))
 
 $errors = $null
 $null = [System.Management.Automation.Language.Parser]::ParseFile($output, [ref]$null, [ref]$errors)

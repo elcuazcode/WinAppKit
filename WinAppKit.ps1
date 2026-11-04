@@ -1,13 +1,13 @@
-﻿<#
+<#
 .NOTES
     Name         : WinAppKit
     Author       : WinAppKit contributors
-    Version      : 26.11.04.1557
+    Version      : 26.11.04.1612
     Based on     : ChrisTitusTech/winutil (MIT) - https://github.com/ChrisTitusTech/winutil
     Usage        : irm https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1 | iex
 #>
 
-$script:WAKVersion   = "26.11.04.1557"
+$script:WAKVersion   = "26.11.04.1612"
 $script:WAKSourceUrl = "https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1"
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
