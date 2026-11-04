@@ -2,12 +2,12 @@
 .NOTES
     Name         : WinAppKit
     Author       : WinAppKit contributors
-    Version      : 26.11.04.1612
+    Version      : 26.11.04.1657
     Based on     : ChrisTitusTech/winutil (MIT) - https://github.com/ChrisTitusTech/winutil
     Usage        : irm https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1 | iex
 #>
 
-$script:WAKVersion   = "26.11.04.1612"
+$script:WAKVersion   = "26.11.04.1657"
 $script:WAKSourceUrl = "https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1"
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
@@ -1028,7 +1028,7 @@ $sync.configs.applications = @'
     "chocolatey": {
         "category": "Package Managers",
         "content": "Chocolatey",
-        "description": "Windows package manager. Required for apps not published in winget (e.g. Cmder).",
+        "description": "Windows package manager. Required for apps installed through it (e.g. Cmder, Nmap).",
         "link": "https://chocolatey.org/",
         "winget": "na",
         "choco": "na",
@@ -1107,6 +1107,14 @@ $sync.configs.applications = @'
         "winget": "Bitvise.SSH.Client",
         "choco": "bitvise-ssh-client"
     },
+    "bitviseserver": {
+        "category": "Terminals & Remote Access",
+        "content": "Bitvise SSH Server",
+        "description": "SSH and SFTP server for Windows. Listens on port 22 when started. The free Personal Edition is for personal, non-commercial use.",
+        "link": "https://www.bitvise.com/ssh-server",
+        "winget": "Bitvise.SSH.Server",
+        "choco": "bitvise-ssh-server"
+    },
     "putty": {
         "category": "Terminals & Remote Access",
         "content": "PuTTY",
@@ -1130,6 +1138,22 @@ $sync.configs.applications = @'
         "link": "https://tailscale.com/",
         "winget": "Tailscale.Tailscale",
         "choco": "tailscale"
+    },
+    "rdm": {
+        "category": "Terminals & Remote Access",
+        "content": "Remote Desktop Manager",
+        "description": "Central manager for RDP, SSH and VPN connections. The Free edition needs a free Devolutions account.",
+        "link": "https://devolutions.net/remote-desktop-manager/",
+        "winget": "Devolutions.RemoteDesktopManager",
+        "choco": "rdm"
+    },
+    "mremoteng": {
+        "category": "Terminals & Remote Access",
+        "content": "mRemoteNG",
+        "description": "Open source tabbed connection manager for RDP, SSH and VNC. Set a master password for saved connections.",
+        "link": "https://mremoteng.org/",
+        "winget": "mRemoteNG.mRemoteNG",
+        "choco": "mremoteng"
     },
     "everything": {
         "category": "Utilities",
@@ -1203,6 +1227,46 @@ $sync.configs.applications = @'
         "winget": "Famatech.AdvancedIPScanner",
         "choco": "advanced-ip-scanner"
     },
+    "wireshark": {
+        "category": "Diagnostics & Network",
+        "content": "Wireshark",
+        "description": "Network protocol analyzer. Packet capture needs Npcap, which must be installed separately from npcap.com.",
+        "link": "https://www.wireshark.org/",
+        "winget": "WiresharkFoundation.Wireshark",
+        "choco": "wireshark"
+    },
+    "nmap": {
+        "category": "Diagnostics & Network",
+        "content": "Nmap",
+        "description": "Network and port scanner. Installed with Chocolatey for a current version. Some scans need Npcap.",
+        "link": "https://nmap.org/",
+        "winget": "na",
+        "choco": "nmap"
+    },
+    "winmtr": {
+        "category": "Diagnostics & Network",
+        "content": "WinMTR",
+        "description": "Combines ping and traceroute to locate packet loss along a route.",
+        "link": "https://github.com/leeter/WinMTR-refresh",
+        "winget": "leeter.WinMTR",
+        "choco": "na"
+    },
+    "git": {
+        "category": "Development",
+        "content": "Git",
+        "description": "Distributed version control.",
+        "link": "https://git-scm.com/",
+        "winget": "Git.Git",
+        "choco": "git"
+    },
+    "vscode": {
+        "category": "Development",
+        "content": "Visual Studio Code",
+        "description": "Code editor from Microsoft.",
+        "link": "https://code.visualstudio.com/",
+        "winget": "Microsoft.VisualStudioCode",
+        "choco": "vscode"
+    },
     "wsldebian": {
         "category": "WSL (restart required)",
         "content": "WSL2 + Debian",
@@ -1241,10 +1305,13 @@ $sync.configs.presets = @'
             "ungoogledchromium",
             "everything",
             "conemu",
-            "cmder",
             "bitvise",
+            "bitviseserver",
             "tailscale",
-            "wsldebian"
+            "rdm",
+            "mremoteng",
+            "wsldebian",
+            "wslarch"
         ]
     }
 }

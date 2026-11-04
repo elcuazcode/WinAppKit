@@ -10,10 +10,13 @@
             "ungoogledchromium",
             "everything",
             "conemu",
-            "cmder",
             "bitvise",
+            "bitviseserver",
             "tailscale",
-            "wsldebian"
+            "rdm",
+            "mremoteng",
+            "wsldebian",
+            "wslarch"
         ]
     }
 }
