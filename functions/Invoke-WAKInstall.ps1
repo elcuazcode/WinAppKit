@@ -95,7 +95,7 @@ function Invoke-WAKInstall {
             }
         }
 
-        $level = switch ($result.Outcome) { "Succeeded" { "OK" } "Skipped" { "INFO" } default { "ERROR" } }
+        $level = switch ($result.Outcome) { "Succeeded" { "OK" } "Skipped" { "INFO" } "Pending" { "WARN" } default { "ERROR" } }
         Write-WAKLog -Level $level -Message "$($app.content): $($result.Outcome) - $($result.Detail)"
 
         $results.Add([pscustomobject]@{
@@ -113,8 +113,9 @@ function Invoke-WAKInstall {
     $elapsed = (Get-Date) - $startedAt
     $succeeded = @($results | Where-Object Outcome -eq "Succeeded").Count
     $skipped = @($results | Where-Object Outcome -eq "Skipped").Count
+    $pending = @($results | Where-Object Outcome -eq "Pending").Count
     $failed = @($results | Where-Object Outcome -eq "Failed")
-    Write-WAKLog -Message ("Summary: {0} installed, {1} already present, {2} failed. Duration {3:mm\:ss}." -f $succeeded, $skipped, $failed.Count, $elapsed)
+    Write-WAKLog -Message ("Summary: {0} installed, {1} already present, {2} pending restart, {3} failed. Duration {4:mm\:ss}." -f $succeeded, $skipped, $pending, $failed.Count, $elapsed)
     foreach ($item in $failed) {
         Write-WAKLog -Level ERROR -Message "FAILED: $($item.App) - $($item.Detail)"
     }

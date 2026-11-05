@@ -52,12 +52,16 @@ function Complete-WAKInstallJob {
 
     $succeeded = @($results | Where-Object Outcome -eq "Succeeded")
     $skipped = @($results | Where-Object Outcome -eq "Skipped")
+    $pending = @($results | Where-Object Outcome -eq "Pending")
     $failed = @($results | Where-Object Outcome -eq "Failed")
     $restart = @($results | Where-Object Restart).Count -gt 0
 
-    $sync.StatusText.Text = "Finished: $($succeeded.Count) installed, $($skipped.Count) already present, $($failed.Count) failed."
+    $sync.StatusText.Text = "Finished: $($succeeded.Count) installed, $($skipped.Count) already present, $($pending.Count) pending restart, $($failed.Count) failed."
 
-    $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nFailed: $($failed.Count)"
+    $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nPending restart: $($pending.Count)`nFailed: $($failed.Count)"
+    if ($pending.Count) {
+        $summary += "`n`nPending restart:`n" + (($pending | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
+    }
     if ($failed.Count) {
         $summary += "`n`nFailed items:`n" + (($failed | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
         $summary += "`n`nSend the logs in $($sync.LogDir) to your IT team."
@@ -71,6 +75,7 @@ function Complete-WAKInstallJob {
             Restart-Computer -Force
         }
     } else {
+        $summary += "`n`nRestarting the computer is recommended to finish setting up the installed apps."
         $icon = if ($failed.Count) { "Warning" } else { "Information" }
         [System.Windows.MessageBox]::Show($summary, "Installation finished", "OK", $icon) | Out-Null
     }

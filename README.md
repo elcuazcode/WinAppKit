@@ -23,6 +23,8 @@ If PowerShell is not elevated, the script asks for elevation (UAC) and relaunche
 
 Install order: package managers → winget apps → Chocolatey-only apps → WSL (last, because it requires a restart). A failed winget install is retried with Chocolatey when possible. At the end a summary is shown and, if needed, a restart is offered.
 
+**Restart the computer after running the script.** It is recommended after every run. On a computer without WSL it is required: the distributions show `Pending restart`, so after restarting run the script again and install the same items.
+
 Logs: `C:\ProgramData\WinAppKit\logs\` (one `.log` and one `.csv` per run).
 
 ## Repository layout

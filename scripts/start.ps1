@@ -43,6 +43,15 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     return
 }
 
+# irm | iex from an already elevated console skips both relaunches above, so the process keeps the
+# machine's execution policy. Restricted, the Windows client default, does not stop iex but does
+# stop the .ps1 files the Chocolatey installer runs. Process scope changes nothing permanent.
+try {
+    Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop
+} catch {
+    Write-Host "Execution policy not changed: $($_.Exception.Message)" -ForegroundColor Yellow
+}
+
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
 # State shared between the UI thread and the install runspace

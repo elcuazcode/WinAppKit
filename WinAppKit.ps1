@@ -2,12 +2,12 @@
 .NOTES
     Name         : WinAppKit
     Author       : WinAppKit contributors
-    Version      : 26.11.04.1702
+    Version      : 26.11.05.1643
     Based on     : ChrisTitusTech/winutil (MIT) - https://github.com/ChrisTitusTech/winutil
     Usage        : irm https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1 | iex
 #>
 
-$script:WAKVersion   = "26.11.04.1702"
+$script:WAKVersion   = "26.11.05.1643"
 $script:WAKSourceUrl = "https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1"
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
@@ -41,6 +41,15 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     Start-Process powershell.exe -ArgumentList @("-STA", "-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encoded)
     return
+}
+
+# irm | iex from an already elevated console skips both relaunches above, so the process keeps the
+# machine's execution policy. Restricted, the Windows client default, does not stop iex but does
+# stop the .ps1 files the Chocolatey installer runs. Process scope changes nothing permanent.
+try {
+    Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop
+} catch {
+    Write-Host "Execution policy not changed: $($_.Exception.Message)" -ForegroundColor Yellow
 }
 
 [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
@@ -531,18 +540,23 @@ function Install-WAKWSL {
         Installs WSL2 and one distribution, and reports whether a restart is needed
 
     .DESCRIPTION
-        "wsl --install" enables the Virtual Machine Platform feature and installs the WSL package.
-        On a computer that never had WSL the feature only becomes active after a restart; the
-        distribution is then registered and its first launch asks for a Linux user name.
+        "wsl --install" installs the WSL package and enables the Virtual Machine Platform feature.
+        On a computer without WSL it can exit 0 without registering the distribution; the same
+        command then works after a restart. So the exit code never proves the install: the
+        outcome comes from whether the distribution is registered. "Pending" means run the tool
+        again after restarting. The first launch of a distribution asks for a Linux user name.
     #>
     param(
         [Parameter(Mandatory = $true)]
         [string]$Distro
     )
 
-    # wsl.exe writes UTF-16 to redirected output, so the NUL padding is stripped before comparing
-    $registered = @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ })
-    if ($registered -contains $Distro) {
+    # wsl.exe writes UTF-16 to redirected output unless WSL_UTF8 is set, and the stub that ships
+    # with Windows may ignore it, so the NUL padding is stripped either way
+    $env:WSL_UTF8 = "1"
+    $getRegistered = { @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ }) }
+
+    if ((& $getRegistered) -contains $Distro) {
         return [pscustomobject]@{ Outcome = "Skipped"; Detail = "already installed ('$Distro' is registered in WSL)"; ExitCode = 0; Restart = $false }
     }
 
@@ -552,22 +566,36 @@ function Install-WAKWSL {
     }
 
     Write-WAKLog -Message "wsl --install -d $Distro --no-launch"
+    $stdout = [IO.Path]::GetTempFileName()
+    $stderr = [IO.Path]::GetTempFileName()
     try {
-        $process = Start-Process -FilePath "wsl.exe" -ArgumentList @("--install", "-d", $Distro, "--no-launch") -NoNewWindow -Wait -PassThru -ErrorAction Stop
+        $process = Start-Process -FilePath "wsl.exe" -ArgumentList @("--install", "-d", $Distro, "--no-launch") -NoNewWindow -Wait -PassThru -RedirectStandardOutput $stdout -RedirectStandardError $stderr -ErrorAction Stop
         $exitCode = $process.ExitCode
     } catch {
+        Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
         return [pscustomobject]@{ Outcome = "Failed"; Detail = $_.Exception.Message; ExitCode = -1; Restart = $false }
     }
 
-    $feature = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction SilentlyContinue
-    $restart = ($null -ne $feature -and $feature.RestartNeeded) -or ($exitCode -in 1641, 3010)
+    Get-Content -Path $stdout, $stderr -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object {
+        $line = ($_ -replace "`0", "").Trim()
+        if ($line) { Write-WAKLog -Message "wsl: $line" }
+    }
+    Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
+    Write-WAKLog -Message "wsl --install exit code: $exitCode"
 
-    if ($exitCode -eq 0 -or $exitCode -in 1641, 3010) {
+    $feature = Get-WindowsOptionalFeature -Online -FeatureName VirtualMachinePlatform -ErrorAction SilentlyContinue
+    $restart = ("$($feature.State)" -eq "EnablePending") -or ($exitCode -in 1641, 3010)
+
+    if ($exitCode -notin 0, 1641, 3010) {
+        return [pscustomobject]@{ Outcome = "Failed"; Detail = "wsl --install returned exit code $exitCode"; ExitCode = $exitCode; Restart = $restart }
+    }
+
+    if ((& $getRegistered) -contains $Distro) {
         $detail = if ($restart) { "installed, restart required. Launch '$Distro' after restarting to create the Linux user" } else { "installed. Launch '$Distro' to create the Linux user" }
         return [pscustomobject]@{ Outcome = "Succeeded"; Detail = $detail; ExitCode = $exitCode; Restart = $restart }
     }
 
-    return [pscustomobject]@{ Outcome = "Failed"; Detail = "wsl --install returned exit code $exitCode"; ExitCode = $exitCode; Restart = $restart }
+    return [pscustomobject]@{ Outcome = "Pending"; Detail = "WSL is enabled but '$Distro' is not installed yet. Restart and run WinAppKit again"; ExitCode = $exitCode; Restart = $true }
 }
 
 function Invoke-WAKInstall {
@@ -667,7 +695,7 @@ function Invoke-WAKInstall {
             }
         }
 
-        $level = switch ($result.Outcome) { "Succeeded" { "OK" } "Skipped" { "INFO" } default { "ERROR" } }
+        $level = switch ($result.Outcome) { "Succeeded" { "OK" } "Skipped" { "INFO" } "Pending" { "WARN" } default { "ERROR" } }
         Write-WAKLog -Level $level -Message "$($app.content): $($result.Outcome) - $($result.Detail)"
 
         $results.Add([pscustomobject]@{
@@ -685,8 +713,9 @@ function Invoke-WAKInstall {
     $elapsed = (Get-Date) - $startedAt
     $succeeded = @($results | Where-Object Outcome -eq "Succeeded").Count
     $skipped = @($results | Where-Object Outcome -eq "Skipped").Count
+    $pending = @($results | Where-Object Outcome -eq "Pending").Count
     $failed = @($results | Where-Object Outcome -eq "Failed")
-    Write-WAKLog -Message ("Summary: {0} installed, {1} already present, {2} failed. Duration {3:mm\:ss}." -f $succeeded, $skipped, $failed.Count, $elapsed)
+    Write-WAKLog -Message ("Summary: {0} installed, {1} already present, {2} pending restart, {3} failed. Duration {4:mm\:ss}." -f $succeeded, $skipped, $pending, $failed.Count, $elapsed)
     foreach ($item in $failed) {
         Write-WAKLog -Level ERROR -Message "FAILED: $($item.App) - $($item.Detail)"
     }
@@ -768,12 +797,16 @@ function Complete-WAKInstallJob {
 
     $succeeded = @($results | Where-Object Outcome -eq "Succeeded")
     $skipped = @($results | Where-Object Outcome -eq "Skipped")
+    $pending = @($results | Where-Object Outcome -eq "Pending")
     $failed = @($results | Where-Object Outcome -eq "Failed")
     $restart = @($results | Where-Object Restart).Count -gt 0
 
-    $sync.StatusText.Text = "Finished: $($succeeded.Count) installed, $($skipped.Count) already present, $($failed.Count) failed."
+    $sync.StatusText.Text = "Finished: $($succeeded.Count) installed, $($skipped.Count) already present, $($pending.Count) pending restart, $($failed.Count) failed."
 
-    $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nFailed: $($failed.Count)"
+    $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nPending restart: $($pending.Count)`nFailed: $($failed.Count)"
+    if ($pending.Count) {
+        $summary += "`n`nPending restart:`n" + (($pending | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
+    }
     if ($failed.Count) {
         $summary += "`n`nFailed items:`n" + (($failed | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
         $summary += "`n`nSend the logs in $($sync.LogDir) to your IT team."
@@ -787,6 +820,7 @@ function Complete-WAKInstallJob {
             Restart-Computer -Force
         }
     } else {
+        $summary += "`n`nRestarting the computer is recommended to finish setting up the installed apps."
         $icon = if ($failed.Count) { "Warning" } else { "Information" }
         [System.Windows.MessageBox]::Show($summary, "Installation finished", "OK", $icon) | Out-Null
     }
