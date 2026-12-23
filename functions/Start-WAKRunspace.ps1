@@ -27,7 +27,9 @@ function Start-WAKRunspace {
 
     $powershell = [powershell]::Create()
     $powershell.Runspace = $runspace
-    [void]$powershell.AddScript($ScriptBlock.ToString())
+    # The runspace runs in the Windows display language; error messages must stay in English. The
+    # language is reset on every call, so it is set in the same script that does the work.
+    [void]$powershell.AddScript("[Threading.Thread]::CurrentThread.CurrentUICulture = 'en-US'; & { $ScriptBlock } @args")
     foreach ($argument in $ArgumentList) {
         [void]$powershell.AddArgument($argument)
     }

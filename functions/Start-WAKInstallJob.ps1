@@ -5,25 +5,37 @@ function Start-WAKInstallJob {
     #>
     param(
         [string[]]$Keys,
-        [string]$Title = "Install selected apps"
+        [string]$Title = "Install selected apps",
+        $Button
     )
 
     if ($sync.Busy) { return }
     if (-not $Keys -or $Keys.Count -eq 0) {
-        [System.Windows.MessageBox]::Show("No apps are selected.", "WinAppKit", "OK", "Information") | Out-Null
+        $null = Show-WAKDialog -Message "No apps are selected."
         return
     }
 
     $names = $Keys | ForEach-Object { " - " + $sync.configs.applications.$_.content }
-    $message = "$Title`n`nThe following $($Keys.Count) item(s) will be installed:`n`n" + ($names -join "`n")
-    if ($Keys | Where-Object { $sync.configs.applications.$_.restart }) {
-        $message += "`n`nWSL is installed last and normally requires a restart. You will be asked before restarting."
+    $message = "The following $($Keys.Count) item(s) will be installed:`n`n" + ($names -join "`n")
+    $kind = "Question"
+
+    # The standard button installs its own list, not the checked apps
+    $selected = @(Get-WAKSelectedKeys)
+    if ($selected.Count -and (Compare-Object $selected $Keys)) {
+        $message = "The $($selected.Count) app(s) you checked will be replaced by this list. To install only what you checked, answer No and click Install Selected Apps.`n`n$message"
+        $kind = "Warning"
+    }
+
+    $wsl = @($Keys | Where-Object { $sync.configs.applications.$_.restart } | ForEach-Object { $sync.configs.applications.$_.content })
+    if ($wsl.Count) {
+        $message += "`n`nOn a computer without WSL, $($wsl -join ' and ') need a restart and a second run of WinAppKit. You will be asked before restarting."
     }
     $message += "`n`nKeep the computer on and connected until the summary appears. Continue?"
 
-    $answer = [System.Windows.MessageBox]::Show($message, "WinAppKit", "YesNo", "Question")
-    if ($answer -ne "Yes") { return }
+    if ((Show-WAKDialog -Title $Title -Message $message -Buttons YesNo -Kind $kind) -ne "Yes") { return }
 
+    Set-WAKSelection -Keys $Keys
+    $sync.ActiveButton = $Button
     Set-WAKBusy -Busy $true
     $sync.InstallResults = $null
     $sync.InstallDone = $false
@@ -60,7 +72,9 @@ function Complete-WAKInstallJob {
 
     $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nPending restart: $($pending.Count)`nFailed: $($failed.Count)"
     if ($pending.Count) {
-        $summary += "`n`nPending restart:`n" + (($pending | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
+        $names = @($pending | ForEach-Object { $_.App }) -join " and "
+        $sync.StatusText.Text += " After the restart, run WinAppKit again to install $names."
+        $summary += "`n`nNOT INSTALLED YET: $names`n 1. Restart the computer.`n 2. Run WinAppKit again.`n 3. Check $names and click Install Selected Apps."
     }
     if ($failed.Count) {
         $summary += "`n`nFailed items:`n" + (($failed | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
@@ -69,15 +83,15 @@ function Complete-WAKInstallJob {
 
     if ($restart) {
         $summary += "`n`nA restart is required to finish (WSL or an installer requested it). Restart now?"
-        $answer = [System.Windows.MessageBox]::Show($summary, "Installation finished", "YesNo", "Warning")
-        if ($answer -eq "Yes") {
+        $kind = if ($failed.Count) { "Error" } else { "Warning" }
+        if ((Show-WAKDialog -Title "Installation finished" -Message $summary -Buttons YesNo -Kind $kind) -eq "Yes") {
             Write-WAKLog -Message "Restart requested by the user."
             Restart-Computer -Force
         }
     } else {
         $summary += "`n`nRestarting the computer is recommended to finish setting up the installed apps."
-        $icon = if ($failed.Count) { "Warning" } else { "Information" }
-        [System.Windows.MessageBox]::Show($summary, "Installation finished", "OK", $icon) | Out-Null
+        $kind = if ($failed.Count) { "Error" } else { "Information" }
+        $null = Show-WAKDialog -Title "Installation finished" -Message $summary -Kind $kind
     }
 }
 
@@ -85,10 +99,5 @@ function Set-WAKBusy {
     param([bool]$Busy)
 
     $sync.Busy = $Busy
-    foreach ($button in $sync.ActionButtons) {
-        $button.IsEnabled = -not $Busy
-    }
-    foreach ($checkBox in $sync.CheckBoxes.Values) {
-        $checkBox.IsEnabled = -not $Busy
-    }
+    Update-WAKActionButton
 }

@@ -36,7 +36,7 @@ function Initialize-WAKAppList {
         $header.FontWeight = "SemiBold"
         $header.FontSize = 14
         $header.Margin = "0,0,0,6"
-        $header.Foreground = $converter.ConvertFromString("#FF8FB8F0")
+        $header.Foreground = $converter.ConvertFromString("#FFC3CAD3")
         [void]$stack.Children.Add($header)
 
         foreach ($property in $byCategory[$category]) {
@@ -53,7 +53,7 @@ function Initialize-WAKAppList {
                 $badge.FontSize = 9
                 $badge.FontWeight = "Bold"
                 $badge.Margin = "8,2,0,0"
-                $badge.Foreground = $converter.ConvertFromString("#FF4A92F0")
+                $badge.Foreground = $sync.Window.FindResource("StandardText")
                 [void]$label.Children.Add($badge)
             }
 
@@ -62,8 +62,8 @@ function Initialize-WAKAppList {
             $checkBox.Tag = $property.Name
             $source = if ($app.script) { "script" } elseif ($app.winget -ne "na") { "winget: $($app.winget)" } else { "choco: $($app.choco)" }
             $checkBox.ToolTip = "$($app.description)`n`nSource: $source`n$($app.link)"
-            $checkBox.Add_Checked({ Update-WAKSelectionCount })
-            $checkBox.Add_Unchecked({ Update-WAKSelectionCount })
+            $checkBox.Add_Checked({ Update-WAKActionButton })
+            $checkBox.Add_Unchecked({ Update-WAKActionButton })
             [void]$stack.Children.Add($checkBox)
 
             $sync.CheckBoxes[$property.Name] = $checkBox
@@ -73,11 +73,38 @@ function Initialize-WAKAppList {
         [void]$panel.Children.Add($card)
         $sync.CategoryCards[$category] = $card
     }
+
+    Update-WAKActionButton
 }
 
-function Update-WAKSelectionCount {
-    $count = @($sync.CheckBoxes.Values | Where-Object { $_.IsChecked }).Count
-    $sync.BtnInstallSelected.Content = "Install Selected ($count)"
+function Update-WAKActionButton {
+    <#
+    .SYNOPSIS
+        Sets the text, state and colors that depend on the selection and on a running install
+    #>
+
+    $count = 0
+    foreach ($checkBox in $sync.CheckBoxes.Values) {
+        $checkBox.IsEnabled = -not $sync.Busy
+        $name = $checkBox.Content.Children[0]
+        if ($checkBox.IsChecked) {
+            $count++
+            $name.Foreground = $sync.Window.FindResource("AccentText")
+        } else {
+            $name.ClearValue([System.Windows.Controls.TextBlock]::ForegroundProperty)
+        }
+    }
+
+    foreach ($button in $sync.ActionButtons) {
+        $button.IsEnabled = -not $sync.Busy
+    }
+
+    $preset = $sync.configs.presets.Standard
+    $sync.BtnSelectStandard.Content = "Select $($preset.content)"
+    $sync.BtnInstallStandard.Content = "Install $($preset.content) ($(@($preset.apps).Count))"
+    $sync.BtnInstallSelected.Content = "Install Selected Apps ($count)"
+    if ($count -eq 0) { $sync.BtnInstallSelected.IsEnabled = $false }
+    if ($sync.Busy -and $sync.ActiveButton) { $sync.ActiveButton.Content = "Installing..." }
 }
 
 function Get-WAKSelectedKeys {

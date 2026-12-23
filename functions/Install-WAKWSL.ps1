@@ -18,9 +18,8 @@ function Install-WAKWSL {
     # wsl.exe writes UTF-16 to redirected output unless WSL_UTF8 is set, and the stub that ships
     # with Windows may ignore it, so the NUL padding is stripped either way
     $env:WSL_UTF8 = "1"
-    $getRegistered = { @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ }) }
 
-    if ((& $getRegistered) -contains $Distro) {
+    if ((Get-WAKWSLDistro) -contains $Distro) {
         return [pscustomobject]@{ Outcome = "Skipped"; Detail = "already installed ('$Distro' is registered in WSL)"; ExitCode = 0; Restart = $false }
     }
 
@@ -42,7 +41,8 @@ function Install-WAKWSL {
 
     Get-Content -Path $stdout, $stderr -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object {
         $line = ($_ -replace "`0", "").Trim()
-        if ($line) { Write-WAKLog -Message "wsl: $line" }
+        # DISM redraws its progress bar dozens of times; on file each redraw would be a log line
+        if ($line -and $line -notmatch '^\[[=\s]*[\d.,]+%[=\s]*\]$') { Write-WAKLog -Message "wsl: $line" }
     }
     Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
     Write-WAKLog -Message "wsl --install exit code: $exitCode"
@@ -54,7 +54,7 @@ function Install-WAKWSL {
         return [pscustomobject]@{ Outcome = "Failed"; Detail = "wsl --install returned exit code $exitCode"; ExitCode = $exitCode; Restart = $restart }
     }
 
-    if ((& $getRegistered) -contains $Distro) {
+    if ((Get-WAKWSLDistro) -contains $Distro) {
         $detail = if ($restart) { "installed, restart required. Launch '$Distro' after restarting to create the Linux user" } else { "installed. Launch '$Distro' to create the Linux user" }
         return [pscustomobject]@{ Outcome = "Succeeded"; Detail = $detail; ExitCode = $exitCode; Restart = $restart }
     }

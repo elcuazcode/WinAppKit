@@ -2,18 +2,21 @@
 .NOTES
     Name         : WinAppKit
     Author       : WinAppKit contributors
-    Version      : 26.11.05.1643
+    Version      : 26.12.22.1836
     Based on     : ChrisTitusTech/winutil (MIT) - https://github.com/ChrisTitusTech/winutil
     Usage        : irm https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1 | iex
 #>
 
-$script:WAKVersion   = "26.11.05.1643"
+$script:WAKVersion   = "26.12.22.1836"
 $script:WAKSourceUrl = "https://raw.githubusercontent.com/elcuazcode/WinAppKit/main/WinAppKit.ps1"
 
 if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
     Write-Host "WinAppKit cannot run: PowerShell is in $($ExecutionContext.SessionState.LanguageMode) mode." -ForegroundColor Red
     return
 }
+
+# Error messages follow the Windows display language unless the thread is switched to English
+[Threading.Thread]::CurrentThread.CurrentUICulture = 'en-US'
 
 # Elevation. Launched from a file the file is relaunched; launched through irm | iex there is no
 # file, so the elevated process downloads the script again from the same URL.
@@ -25,6 +28,7 @@ if (-not $isAdmin) {
     } else {
         "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; irm '$script:WAKSourceUrl' | iex"
     }
+    $command = "`$env:WAK_LAUNCH = 'elevated by the UAC prompt'; $command"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     try {
         Start-Process powershell.exe -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encoded) -Verb RunAs -ErrorAction Stop
@@ -46,6 +50,7 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
 # irm | iex from an already elevated console skips both relaunches above, so the process keeps the
 # machine's execution policy. Restricted, the Windows client default, does not stop iex but does
 # stop the .ps1 files the Chocolatey installer runs. Process scope changes nothing permanent.
+$script:WAKPolicy = "{0} (CurrentUser: {1}, LocalMachine: {2})" -f (Get-ExecutionPolicy), (Get-ExecutionPolicy -Scope CurrentUser), (Get-ExecutionPolicy -Scope LocalMachine)
 try {
     Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop
 } catch {
@@ -111,7 +116,9 @@ function Get-WAKSystemInfo {
     Add-Row "Windows" "Edition" $os.Caption
     Add-Row "Windows" "Version" $current.DisplayVersion
     Add-Row "Windows" "Build" ("{0}.{1}" -f $current.CurrentBuildNumber, $current.UBR)
-    Add-Row "Windows" "Architecture" $os.OSArchitecture
+    # OSArchitecture is translated by Windows ("64 bits"), so the processor code is used instead
+    $architecture = switch ($cpu.Architecture) { 0 { "32-bit (x86)" } 9 { "64-bit (x64)" } 12 { "64-bit (ARM64)" } default { $os.OSArchitecture } }
+    Add-Row "Windows" "Architecture" $architecture
     Add-Row "Windows" "Installed on" ($os.InstallDate | ForEach-Object { $_.ToString("yyyy-MM-dd") })
     if ($os.LastBootUpTime) {
         $uptime = (Get-Date) - $os.LastBootUpTime
@@ -224,6 +231,23 @@ function Get-WAKWingetPath {
     return $candidate
 }
 
+function Get-WAKWSLDistro {
+    <#
+    .SYNOPSIS
+        Returns the names of the WSL distributions registered for the current user
+
+    .DESCRIPTION
+        Reads the registry instead of running "wsl --list". On a computer without WSL that command
+        took about 60 seconds to return. State 1 is a finished install; other values are
+        distributions still being installed or removed.
+    #>
+
+    Get-ChildItem "HKCU:\Software\Microsoft\Windows\CurrentVersion\Lxss" -ErrorAction SilentlyContinue |
+        Get-ItemProperty -ErrorAction SilentlyContinue |
+        Where-Object { $_.DistributionName -and $_.State -eq 1 } |
+        Select-Object -ExpandProperty DistributionName
+}
+
 function Initialize-WAKAppList {
     <#
     .SYNOPSIS
@@ -262,7 +286,7 @@ function Initialize-WAKAppList {
         $header.FontWeight = "SemiBold"
         $header.FontSize = 14
         $header.Margin = "0,0,0,6"
-        $header.Foreground = $converter.ConvertFromString("#FF8FB8F0")
+        $header.Foreground = $converter.ConvertFromString("#FFC3CAD3")
         [void]$stack.Children.Add($header)
 
         foreach ($property in $byCategory[$category]) {
@@ -279,7 +303,7 @@ function Initialize-WAKAppList {
                 $badge.FontSize = 9
                 $badge.FontWeight = "Bold"
                 $badge.Margin = "8,2,0,0"
-                $badge.Foreground = $converter.ConvertFromString("#FF4A92F0")
+                $badge.Foreground = $sync.Window.FindResource("StandardText")
                 [void]$label.Children.Add($badge)
             }
 
@@ -288,8 +312,8 @@ function Initialize-WAKAppList {
             $checkBox.Tag = $property.Name
             $source = if ($app.script) { "script" } elseif ($app.winget -ne "na") { "winget: $($app.winget)" } else { "choco: $($app.choco)" }
             $checkBox.ToolTip = "$($app.description)`n`nSource: $source`n$($app.link)"
-            $checkBox.Add_Checked({ Update-WAKSelectionCount })
-            $checkBox.Add_Unchecked({ Update-WAKSelectionCount })
+            $checkBox.Add_Checked({ Update-WAKActionButton })
+            $checkBox.Add_Unchecked({ Update-WAKActionButton })
             [void]$stack.Children.Add($checkBox)
 
             $sync.CheckBoxes[$property.Name] = $checkBox
@@ -299,11 +323,38 @@ function Initialize-WAKAppList {
         [void]$panel.Children.Add($card)
         $sync.CategoryCards[$category] = $card
     }
+
+    Update-WAKActionButton
 }
 
-function Update-WAKSelectionCount {
-    $count = @($sync.CheckBoxes.Values | Where-Object { $_.IsChecked }).Count
-    $sync.BtnInstallSelected.Content = "Install Selected ($count)"
+function Update-WAKActionButton {
+    <#
+    .SYNOPSIS
+        Sets the text, state and colors that depend on the selection and on a running install
+    #>
+
+    $count = 0
+    foreach ($checkBox in $sync.CheckBoxes.Values) {
+        $checkBox.IsEnabled = -not $sync.Busy
+        $name = $checkBox.Content.Children[0]
+        if ($checkBox.IsChecked) {
+            $count++
+            $name.Foreground = $sync.Window.FindResource("AccentText")
+        } else {
+            $name.ClearValue([System.Windows.Controls.TextBlock]::ForegroundProperty)
+        }
+    }
+
+    foreach ($button in $sync.ActionButtons) {
+        $button.IsEnabled = -not $sync.Busy
+    }
+
+    $preset = $sync.configs.presets.Standard
+    $sync.BtnSelectStandard.Content = "Select $($preset.content)"
+    $sync.BtnInstallStandard.Content = "Install $($preset.content) ($(@($preset.apps).Count))"
+    $sync.BtnInstallSelected.Content = "Install Selected Apps ($count)"
+    if ($count -eq 0) { $sync.BtnInstallSelected.IsEnabled = $false }
+    if ($sync.Busy -and $sync.ActiveButton) { $sync.ActiveButton.Content = "Installing..." }
 }
 
 function Get-WAKSelectedKeys {
@@ -554,9 +605,8 @@ function Install-WAKWSL {
     # wsl.exe writes UTF-16 to redirected output unless WSL_UTF8 is set, and the stub that ships
     # with Windows may ignore it, so the NUL padding is stripped either way
     $env:WSL_UTF8 = "1"
-    $getRegistered = { @(& wsl.exe --list --quiet 2>$null | ForEach-Object { ($_ -replace "`0", "").Trim() } | Where-Object { $_ }) }
 
-    if ((& $getRegistered) -contains $Distro) {
+    if ((Get-WAKWSLDistro) -contains $Distro) {
         return [pscustomobject]@{ Outcome = "Skipped"; Detail = "already installed ('$Distro' is registered in WSL)"; ExitCode = 0; Restart = $false }
     }
 
@@ -578,7 +628,8 @@ function Install-WAKWSL {
 
     Get-Content -Path $stdout, $stderr -Encoding UTF8 -ErrorAction SilentlyContinue | ForEach-Object {
         $line = ($_ -replace "`0", "").Trim()
-        if ($line) { Write-WAKLog -Message "wsl: $line" }
+        # DISM redraws its progress bar dozens of times; on file each redraw would be a log line
+        if ($line -and $line -notmatch '^\[[=\s]*[\d.,]+%[=\s]*\]$') { Write-WAKLog -Message "wsl: $line" }
     }
     Remove-Item $stdout, $stderr -Force -ErrorAction SilentlyContinue
     Write-WAKLog -Message "wsl --install exit code: $exitCode"
@@ -590,7 +641,7 @@ function Install-WAKWSL {
         return [pscustomobject]@{ Outcome = "Failed"; Detail = "wsl --install returned exit code $exitCode"; ExitCode = $exitCode; Restart = $restart }
     }
 
-    if ((& $getRegistered) -contains $Distro) {
+    if ((Get-WAKWSLDistro) -contains $Distro) {
         $detail = if ($restart) { "installed, restart required. Launch '$Distro' after restarting to create the Linux user" } else { "installed. Launch '$Distro' to create the Linux user" }
         return [pscustomobject]@{ Outcome = "Succeeded"; Detail = $detail; ExitCode = $exitCode; Restart = $restart }
     }
@@ -743,6 +794,104 @@ function Set-WAKProgress {
     if ($Status) { $sync.ProgressStatus = $Status }
 }
 
+function Show-WAKDialog {
+    <#
+    .SYNOPSIS
+        Shows a modal message and returns "Yes", "No" or "OK"
+
+    .DESCRIPTION
+        Replaces MessageBox, whose buttons follow the Windows display language. Closing the
+        window or pressing Esc counts as "No" (or "OK" when that is the only button).
+    #>
+    param(
+        [Parameter(Mandatory = $true)]
+        [string]$Message,
+
+        [string]$Title = "WinAppKit",
+
+        [ValidateSet("OK", "YesNo")]
+        [string]$Buttons = "OK",
+
+        [ValidateSet("Information", "Question", "Warning", "Error")]
+        [string]$Kind = "Information"
+    )
+
+    $converter = [System.Windows.Media.BrushConverter]::new()
+
+    $dialog = [System.Windows.Window]::new()
+    $dialog.Title = "WinAppKit"
+    $dialog.Resources.MergedDictionaries.Add($sync.Window.Resources)
+    $dialog.Background = $sync.Window.FindResource("Panel")
+    $dialog.Foreground = $sync.Window.Foreground
+    $dialog.FontFamily = $sync.Window.FontFamily
+    $dialog.FontSize = $sync.Window.FontSize
+    $dialog.Width = 560
+    $dialog.SizeToContent = "Height"
+    $dialog.MaxHeight = 720
+    $dialog.ResizeMode = "NoResize"
+    $dialog.ShowInTaskbar = $false
+    if ($sync.Window.IsVisible) {
+        $dialog.Owner = $sync.Window
+        $dialog.WindowStartupLocation = "CenterOwner"
+    } else {
+        $dialog.WindowStartupLocation = "CenterScreen"
+    }
+
+    $panel = [System.Windows.Controls.DockPanel]::new()
+    $panel.Margin = "20,16,20,16"
+
+    $heading = [System.Windows.Controls.TextBlock]::new()
+    $heading.Text = $Title
+    $heading.FontSize = 16
+    $heading.FontWeight = "SemiBold"
+    $heading.Margin = "0,0,0,10"
+    $heading.Foreground = switch ($Kind) {
+        "Warning" { $sync.Window.FindResource("StandardText") }
+        "Error"   { $converter.ConvertFromString("#FFF07070") }
+        default   { $sync.Window.FindResource("AccentText") }
+    }
+    [System.Windows.Controls.DockPanel]::SetDock($heading, "Top")
+    [void]$panel.Children.Add($heading)
+
+    $row = [System.Windows.Controls.StackPanel]::new()
+    $row.Orientation = "Horizontal"
+    $row.HorizontalAlignment = "Right"
+    $row.Margin = "0,16,0,0"
+    [System.Windows.Controls.DockPanel]::SetDock($row, "Bottom")
+    $labels = if ($Buttons -eq "YesNo") { "Yes", "No" } else { , "OK" }
+    foreach ($label in $labels) {
+        $button = [System.Windows.Controls.Button]::new()
+        $button.Content = $label
+        $button.MinWidth = 90
+        $button.IsDefault = $label -ne "No"
+        $button.IsCancel = $label -ne "Yes"
+        if ($label -ne "No") { $button.Style = $sync.Window.FindResource("PrimaryButton") }
+        $button.Add_Click({
+            param($sender, $e)
+            $window = [System.Windows.Window]::GetWindow($sender)
+            $window.Tag = $sender.Content
+            $window.Close()
+        })
+        [void]$row.Children.Add($button)
+    }
+    [void]$panel.Children.Add($row)
+
+    $text = [System.Windows.Controls.TextBlock]::new()
+    $text.Text = $Message
+    $text.TextWrapping = "Wrap"
+    $scroll = [System.Windows.Controls.ScrollViewer]::new()
+    $scroll.VerticalScrollBarVisibility = "Auto"
+    $scroll.Content = $text
+    [void]$panel.Children.Add($scroll)
+
+    $dialog.Content = $panel
+    [void]$dialog.ShowDialog()
+
+    if ($dialog.Tag) { return $dialog.Tag }
+    if ($Buttons -eq "YesNo") { return "No" }
+    return "OK"
+}
+
 function Start-WAKInstallJob {
     <#
     .SYNOPSIS
@@ -750,25 +899,37 @@ function Start-WAKInstallJob {
     #>
     param(
         [string[]]$Keys,
-        [string]$Title = "Install selected apps"
+        [string]$Title = "Install selected apps",
+        $Button
     )
 
     if ($sync.Busy) { return }
     if (-not $Keys -or $Keys.Count -eq 0) {
-        [System.Windows.MessageBox]::Show("No apps are selected.", "WinAppKit", "OK", "Information") | Out-Null
+        $null = Show-WAKDialog -Message "No apps are selected."
         return
     }
 
     $names = $Keys | ForEach-Object { " - " + $sync.configs.applications.$_.content }
-    $message = "$Title`n`nThe following $($Keys.Count) item(s) will be installed:`n`n" + ($names -join "`n")
-    if ($Keys | Where-Object { $sync.configs.applications.$_.restart }) {
-        $message += "`n`nWSL is installed last and normally requires a restart. You will be asked before restarting."
+    $message = "The following $($Keys.Count) item(s) will be installed:`n`n" + ($names -join "`n")
+    $kind = "Question"
+
+    # The standard button installs its own list, not the checked apps
+    $selected = @(Get-WAKSelectedKeys)
+    if ($selected.Count -and (Compare-Object $selected $Keys)) {
+        $message = "The $($selected.Count) app(s) you checked will be replaced by this list. To install only what you checked, answer No and click Install Selected Apps.`n`n$message"
+        $kind = "Warning"
+    }
+
+    $wsl = @($Keys | Where-Object { $sync.configs.applications.$_.restart } | ForEach-Object { $sync.configs.applications.$_.content })
+    if ($wsl.Count) {
+        $message += "`n`nOn a computer without WSL, $($wsl -join ' and ') need a restart and a second run of WinAppKit. You will be asked before restarting."
     }
     $message += "`n`nKeep the computer on and connected until the summary appears. Continue?"
 
-    $answer = [System.Windows.MessageBox]::Show($message, "WinAppKit", "YesNo", "Question")
-    if ($answer -ne "Yes") { return }
+    if ((Show-WAKDialog -Title $Title -Message $message -Buttons YesNo -Kind $kind) -ne "Yes") { return }
 
+    Set-WAKSelection -Keys $Keys
+    $sync.ActiveButton = $Button
     Set-WAKBusy -Busy $true
     $sync.InstallResults = $null
     $sync.InstallDone = $false
@@ -805,7 +966,9 @@ function Complete-WAKInstallJob {
 
     $summary = "Installed: $($succeeded.Count)`nAlready present: $($skipped.Count)`nPending restart: $($pending.Count)`nFailed: $($failed.Count)"
     if ($pending.Count) {
-        $summary += "`n`nPending restart:`n" + (($pending | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
+        $names = @($pending | ForEach-Object { $_.App }) -join " and "
+        $sync.StatusText.Text += " After the restart, run WinAppKit again to install $names."
+        $summary += "`n`nNOT INSTALLED YET: $names`n 1. Restart the computer.`n 2. Run WinAppKit again.`n 3. Check $names and click Install Selected Apps."
     }
     if ($failed.Count) {
         $summary += "`n`nFailed items:`n" + (($failed | ForEach-Object { " - $($_.App): $($_.Detail)" }) -join "`n")
@@ -814,15 +977,15 @@ function Complete-WAKInstallJob {
 
     if ($restart) {
         $summary += "`n`nA restart is required to finish (WSL or an installer requested it). Restart now?"
-        $answer = [System.Windows.MessageBox]::Show($summary, "Installation finished", "YesNo", "Warning")
-        if ($answer -eq "Yes") {
+        $kind = if ($failed.Count) { "Error" } else { "Warning" }
+        if ((Show-WAKDialog -Title "Installation finished" -Message $summary -Buttons YesNo -Kind $kind) -eq "Yes") {
             Write-WAKLog -Message "Restart requested by the user."
             Restart-Computer -Force
         }
     } else {
         $summary += "`n`nRestarting the computer is recommended to finish setting up the installed apps."
-        $icon = if ($failed.Count) { "Warning" } else { "Information" }
-        [System.Windows.MessageBox]::Show($summary, "Installation finished", "OK", $icon) | Out-Null
+        $kind = if ($failed.Count) { "Error" } else { "Information" }
+        $null = Show-WAKDialog -Title "Installation finished" -Message $summary -Kind $kind
     }
 }
 
@@ -830,12 +993,7 @@ function Set-WAKBusy {
     param([bool]$Busy)
 
     $sync.Busy = $Busy
-    foreach ($button in $sync.ActionButtons) {
-        $button.IsEnabled = -not $Busy
-    }
-    foreach ($checkBox in $sync.CheckBoxes.Values) {
-        $checkBox.IsEnabled = -not $Busy
-    }
+    Update-WAKActionButton
 }
 
 function Start-WAKRunspace {
@@ -867,7 +1025,9 @@ function Start-WAKRunspace {
 
     $powershell = [powershell]::Create()
     $powershell.Runspace = $runspace
-    [void]$powershell.AddScript($ScriptBlock.ToString())
+    # The runspace runs in the Windows display language; error messages must stay in English. The
+    # language is reset on every call, so it is set in the same script that does the work.
+    [void]$powershell.AddScript("[Threading.Thread]::CurrentThread.CurrentUICulture = 'en-US'; & { $ScriptBlock } @args")
     foreach ($argument in $ArgumentList) {
         [void]$powershell.AddArgument($argument)
     }
@@ -1093,13 +1253,21 @@ $sync.configs.applications = @'
         "winget": "Mozilla.Firefox",
         "choco": "firefox"
     },
+    "brave": {
+        "category": "Browsers",
+        "content": "Brave",
+        "description": "Chromium-based browser with built-in ad and tracker blocking.",
+        "link": "https://brave.com/",
+        "winget": "Brave.Brave",
+        "choco": "brave"
+    },
     "ungoogledchromium": {
         "category": "Browsers",
         "content": "Ungoogled Chromium",
         "description": "Chromium without Google integration or telemetry.",
         "link": "https://github.com/ungoogled-software/ungoogled-chromium",
         "winget": "eloston.ungoogled-chromium",
-        "choco": "ungoogled-chromium"
+        "choco": "na"
     },
     "terminal": {
         "category": "Terminals & Remote Access",
@@ -1280,7 +1448,7 @@ $sync.configs.applications = @'
     "wsldebian": {
         "category": "WSL (restart required)",
         "content": "WSL2 + Debian",
-        "description": "Enables WSL2 and installs Debian. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "description": "Enables WSL2 and installs Debian. Requires hardware virtualization (nested virtualization on VMs). On a computer without WSL it needs a restart and a second run of WinAppKit.",
         "link": "https://learn.microsoft.com/windows/wsl/",
         "winget": "na",
         "choco": "na",
@@ -1291,7 +1459,7 @@ $sync.configs.applications = @'
     "wslarch": {
         "category": "WSL (restart required)",
         "content": "WSL2 + Arch Linux",
-        "description": "Enables WSL2 and installs Arch Linux. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "description": "Enables WSL2 and installs Arch Linux. Requires hardware virtualization (nested virtualization on VMs). On a computer without WSL it needs a restart and a second run of WinAppKit.",
         "link": "https://wiki.archlinux.org/title/Install_Arch_Linux_on_WSL",
         "winget": "na",
         "choco": "na",
@@ -1305,20 +1473,23 @@ $sync.configs.applications = @'
 $sync.configs.presets = @'
 {
     "Standard": {
-        "content": "Standard",
+        "content": "Mgmt Standard Tools",
         "description": "Base toolset for every new computer.",
         "apps": [
             "chocolatey",
             "scoop",
             "unigetui",
             "firefox",
-            "ungoogledchromium",
-            "everything",
+            "brave",
             "conemu",
             "bitvise",
-            "bitviseserver",
+            "putty",
             "tailscale",
             "rdm",
+            "everything",
+            "7zip",
+            "powertoys",
+            "vscode",
             "wsldebian",
             "wslarch"
         ]
@@ -1329,12 +1500,14 @@ $sync.configs.presets = @'
 $inputXML = @'
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="WinAppKit" Width="1180" Height="780" MinWidth="900" MinHeight="600"
+        Title="WinAppKit" Width="1180" Height="960" MinWidth="900" MinHeight="600"
         WindowStartupLocation="CenterScreen" Background="#FF15181D" Foreground="#FFE6E8EB"
         FontFamily="Segoe UI" FontSize="13">
     <Window.Resources>
-        <SolidColorBrush x:Key="Accent" Color="#FF2F7DE1"/>
-        <SolidColorBrush x:Key="AccentHover" Color="#FF4A92F0"/>
+        <SolidColorBrush x:Key="Accent" Color="#FF2A6FCC"/>
+        <SolidColorBrush x:Key="AccentText" Color="#FF6FAAF5"/>
+        <SolidColorBrush x:Key="Standard" Color="#FFB9501A"/>
+        <SolidColorBrush x:Key="StandardText" Color="#FFF0923E"/>
         <SolidColorBrush x:Key="Panel" Color="#FF1E2228"/>
         <SolidColorBrush x:Key="PanelBorder" Color="#FF2C323A"/>
         <SolidColorBrush x:Key="Muted" Color="#FF98A2AE"/>
@@ -1366,9 +1539,10 @@ $inputXML = @'
             </Setter>
         </Style>
 
+        <!-- Blue: installs what the user checked -->
         <Style x:Key="PrimaryButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+            <Setter Property="Foreground" Value="White"/>
             <Setter Property="Background" Value="{StaticResource Accent}"/>
-            <Setter Property="BorderBrush" Value="{StaticResource Accent}"/>
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Template">
                 <Setter.Value>
@@ -1379,15 +1553,21 @@ $inputXML = @'
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Background" Value="{StaticResource AccentHover}"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.85"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="bd" Property="Opacity" Value="0.45"/>
+                                <Setter TargetName="bd" Property="Background" Value="#FF2A3038"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.6"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+        </Style>
+
+        <!-- Orange: installs the preset, whatever is checked. Red stays free for failures -->
+        <Style x:Key="StandardButton" TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+            <Setter Property="Background" Value="{StaticResource Standard}"/>
         </Style>
 
         <Style TargetType="CheckBox">
@@ -1440,19 +1620,34 @@ $inputXML = @'
                 <Grid Margin="14">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                         <RowDefinition Height="*"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="130"/>
                     </Grid.RowDefinitions>
 
-                    <DockPanel Grid.Row="0" Margin="0,0,0,12" LastChildFill="False">
-                        <Button x:Name="BtnInstallStandard" Style="{StaticResource PrimaryButton}" Content="Install Standard"
-                                ToolTip="One click: installs the Standard toolset"/>
-                        <Button x:Name="BtnInstallSelected" Content="Install Selected (0)"/>
-                        <Button x:Name="BtnSelectStandard" Content="Select Standard"
-                                ToolTip="Check the Standard apps so you can review or add more before installing"/>
-                        <Button x:Name="BtnSelectAll" Content="Select All"/>
-                        <Button x:Name="BtnClear" Content="Clear"/>
+                    <!-- Buttons that install. Text and enabled state are set by Update-WAKActionButton -->
+                    <WrapPanel Grid.Row="0" Margin="0,0,0,12">
+                        <StackPanel Margin="0,0,28,0">
+                            <Button x:Name="BtnInstallSelected" Style="{StaticResource PrimaryButton}" Content="Install Selected Apps (0)"
+                                    HorizontalAlignment="Left" ToolTip="Installs only the apps you checked"/>
+                            <TextBlock Text="Installs only the apps you check below." FontSize="12" Margin="2,5,0,0"
+                                       Foreground="{StaticResource AccentText}"/>
+                        </StackPanel>
+                        <StackPanel>
+                            <Button x:Name="BtnInstallStandard" Style="{StaticResource StandardButton}" Content="Install Mgmt Standard Tools"
+                                    HorizontalAlignment="Left" ToolTip="Installs the full standard set and ignores the apps you checked"/>
+                            <TextBlock Text="Installs every app marked STANDARD. WSL needs a restart and a second run." FontSize="12" Margin="2,5,0,0"
+                                       Foreground="{StaticResource StandardText}"/>
+                        </StackPanel>
+                    </WrapPanel>
+
+                    <!-- Buttons that only change the checkboxes -->
+                    <DockPanel Grid.Row="1" Margin="0,0,0,12" LastChildFill="False">
+                        <Button x:Name="BtnSelectStandard" Content="Select Mgmt Standard Tools"
+                                ToolTip="Check the standard apps so you can review or add more before installing"/>
+                        <Button x:Name="BtnSelectAll" Content="Select All Apps"/>
+                        <Button x:Name="BtnClear" Content="Clear Selection"/>
                         <Grid DockPanel.Dock="Right" Width="240">
                             <TextBox x:Name="SearchBox" Padding="8,6" Background="#FF15181D" Foreground="#FFE6E8EB"
                                      BorderBrush="#FF3A424C" CaretBrush="#FFE6E8EB" VerticalContentAlignment="Center"/>
@@ -1461,24 +1656,24 @@ $inputXML = @'
                         </Grid>
                     </DockPanel>
 
-                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto">
                         <WrapPanel x:Name="AppPanel" Orientation="Horizontal"/>
                     </ScrollViewer>
 
-                    <Grid Grid.Row="2" Margin="0,12,0,6">
+                    <Grid Grid.Row="3" Margin="0,12,0,6">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock x:Name="StatusText" Text="Ready. Select apps or click Install Standard." Margin="0,0,0,6"/>
+                            <TextBlock x:Name="StatusText" Text="Ready. Check the apps you want, or install the standard set." Margin="0,0,0,6"/>
                             <ProgressBar x:Name="ProgressBar" Height="8" Minimum="0" Maximum="100" Value="0"
                                          Background="#FF2A3038" Foreground="{StaticResource Accent}" BorderThickness="0"/>
                         </StackPanel>
                         <Button x:Name="BtnOpenLogs" Grid.Column="1" Content="Open Logs Folder" Margin="12,0,0,0" VerticalAlignment="Bottom"/>
                     </Grid>
 
-                    <TextBox x:Name="LogBox" Grid.Row="3" IsReadOnly="True" TextWrapping="NoWrap"
+                    <TextBox x:Name="LogBox" Grid.Row="4" IsReadOnly="True" TextWrapping="NoWrap"
                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
                              FontFamily="Consolas" FontSize="12" Background="#FF101216" Foreground="#FFB8C0CA"
                              BorderBrush="{StaticResource PanelBorder}" Padding="6"/>
@@ -1546,6 +1741,8 @@ $xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
     $sync[$name] = $sync.Window.FindName($name)
 }
 
+# Tall enough to show every category, but never taller than the screen
+$sync.Window.Height = [math]::Min($sync.Window.Height, [System.Windows.SystemParameters]::WorkArea.Height)
 $sync.Window.Title = "WinAppKit $($sync.Version)"
 $sync.HeaderSubtitle.Text = "Windows app installer  |  v$($sync.Version)"
 $sync.HeaderDevice.Text = $env:COMPUTERNAME
@@ -1558,12 +1755,11 @@ Initialize-WAKAppList
 # ---------------------------------------------------------------------------------------------
 $sync.BtnInstallStandard.Add_Click({
     $preset = $sync.configs.presets.Standard
-    Set-WAKSelection -Keys $preset.apps
-    Start-WAKInstallJob -Keys @($preset.apps) -Title "Install $($preset.content)"
+    Start-WAKInstallJob -Keys @($preset.apps) -Title "Install $($preset.content)" -Button $sync.BtnInstallStandard
 })
 
 $sync.BtnInstallSelected.Add_Click({
-    Start-WAKInstallJob -Keys @(Get-WAKSelectedKeys) -Title "Install selected apps"
+    Start-WAKInstallJob -Keys @(Get-WAKSelectedKeys) -Title "Install selected apps" -Button $sync.BtnInstallSelected
 })
 
 $sync.BtnSelectStandard.Add_Click({ Set-WAKSelection -Keys $sync.configs.presets.Standard.apps })
@@ -1589,7 +1785,7 @@ $sync.BtnExportInfo.Add_Click({ Export-WAKSystemInfo })
 $sync.Window.Add_Closing({
     param($sender, $e)
     if ($sync.Busy) {
-        $answer = [System.Windows.MessageBox]::Show("An installation is still running. Closing now can leave an app half installed. Close anyway?", "WinAppKit", "YesNo", "Warning")
+        $answer = Show-WAKDialog -Title "Installation in progress" -Message "An installation is still running. Closing now can leave an app half installed. Close anyway?" -Buttons YesNo -Kind Warning
         if ($answer -ne "Yes") { $e.Cancel = $true }
     }
 })
@@ -1602,6 +1798,7 @@ $timer.Start()
 $sync.Window.Add_ContentRendered({ Start-WAKSystemInfo })
 
 Write-WAKLog -Message "WinAppKit $($sync.Version) started on $env:COMPUTERNAME as $env:USERDOMAIN\$env:USERNAME."
+Write-WAKLog -Message "Launch: $(if ($env:WAK_LAUNCH) { $env:WAK_LAUNCH } else { 'console already elevated' }). Execution policy: $script:WAKPolicy."
 
 [void]$sync.Window.ShowDialog()
 

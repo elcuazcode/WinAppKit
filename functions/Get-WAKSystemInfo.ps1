@@ -38,7 +38,9 @@ function Get-WAKSystemInfo {
     Add-Row "Windows" "Edition" $os.Caption
     Add-Row "Windows" "Version" $current.DisplayVersion
     Add-Row "Windows" "Build" ("{0}.{1}" -f $current.CurrentBuildNumber, $current.UBR)
-    Add-Row "Windows" "Architecture" $os.OSArchitecture
+    # OSArchitecture is translated by Windows ("64 bits"), so the processor code is used instead
+    $architecture = switch ($cpu.Architecture) { 0 { "32-bit (x86)" } 9 { "64-bit (x64)" } 12 { "64-bit (ARM64)" } default { $os.OSArchitecture } }
+    Add-Row "Windows" "Architecture" $architecture
     Add-Row "Windows" "Installed on" ($os.InstallDate | ForEach-Object { $_.ToString("yyyy-MM-dd") })
     if ($os.LastBootUpTime) {
         $uptime = (Get-Date) - $os.LastBootUpTime

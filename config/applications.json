@@ -33,13 +33,21 @@
         "winget": "Mozilla.Firefox",
         "choco": "firefox"
     },
+    "brave": {
+        "category": "Browsers",
+        "content": "Brave",
+        "description": "Chromium-based browser with built-in ad and tracker blocking.",
+        "link": "https://brave.com/",
+        "winget": "Brave.Brave",
+        "choco": "brave"
+    },
     "ungoogledchromium": {
         "category": "Browsers",
         "content": "Ungoogled Chromium",
         "description": "Chromium without Google integration or telemetry.",
         "link": "https://github.com/ungoogled-software/ungoogled-chromium",
         "winget": "eloston.ungoogled-chromium",
-        "choco": "ungoogled-chromium"
+        "choco": "na"
     },
     "terminal": {
         "category": "Terminals & Remote Access",
@@ -220,7 +228,7 @@
     "wsldebian": {
         "category": "WSL (restart required)",
         "content": "WSL2 + Debian",
-        "description": "Enables WSL2 and installs Debian. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "description": "Enables WSL2 and installs Debian. Requires hardware virtualization (nested virtualization on VMs). On a computer without WSL it needs a restart and a second run of WinAppKit.",
         "link": "https://learn.microsoft.com/windows/wsl/",
         "winget": "na",
         "choco": "na",
@@ -231,7 +239,7 @@
     "wslarch": {
         "category": "WSL (restart required)",
         "content": "WSL2 + Arch Linux",
-        "description": "Enables WSL2 and installs Arch Linux. Requires a restart and hardware virtualization (nested virtualization on VMs).",
+        "description": "Enables WSL2 and installs Arch Linux. Requires hardware virtualization (nested virtualization on VMs). On a computer without WSL it needs a restart and a second run of WinAppKit.",
         "link": "https://wiki.archlinux.org/title/Install_Arch_Linux_on_WSL",
         "winget": "na",
         "choco": "na",

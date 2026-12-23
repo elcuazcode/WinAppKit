@@ -20,6 +20,8 @@ $xaml.SelectNodes("//*[@*[local-name()='Name']]") | ForEach-Object {
     $sync[$name] = $sync.Window.FindName($name)
 }
 
+# Tall enough to show every category, but never taller than the screen
+$sync.Window.Height = [math]::Min($sync.Window.Height, [System.Windows.SystemParameters]::WorkArea.Height)
 $sync.Window.Title = "WinAppKit $($sync.Version)"
 $sync.HeaderSubtitle.Text = "Windows app installer  |  v$($sync.Version)"
 $sync.HeaderDevice.Text = $env:COMPUTERNAME
@@ -32,12 +34,11 @@ Initialize-WAKAppList
 # ---------------------------------------------------------------------------------------------
 $sync.BtnInstallStandard.Add_Click({
     $preset = $sync.configs.presets.Standard
-    Set-WAKSelection -Keys $preset.apps
-    Start-WAKInstallJob -Keys @($preset.apps) -Title "Install $($preset.content)"
+    Start-WAKInstallJob -Keys @($preset.apps) -Title "Install $($preset.content)" -Button $sync.BtnInstallStandard
 })
 
 $sync.BtnInstallSelected.Add_Click({
-    Start-WAKInstallJob -Keys @(Get-WAKSelectedKeys) -Title "Install selected apps"
+    Start-WAKInstallJob -Keys @(Get-WAKSelectedKeys) -Title "Install selected apps" -Button $sync.BtnInstallSelected
 })
 
 $sync.BtnSelectStandard.Add_Click({ Set-WAKSelection -Keys $sync.configs.presets.Standard.apps })
@@ -63,7 +64,7 @@ $sync.BtnExportInfo.Add_Click({ Export-WAKSystemInfo })
 $sync.Window.Add_Closing({
     param($sender, $e)
     if ($sync.Busy) {
-        $answer = [System.Windows.MessageBox]::Show("An installation is still running. Closing now can leave an app half installed. Close anyway?", "WinAppKit", "YesNo", "Warning")
+        $answer = Show-WAKDialog -Title "Installation in progress" -Message "An installation is still running. Closing now can leave an app half installed. Close anyway?" -Buttons YesNo -Kind Warning
         if ($answer -ne "Yes") { $e.Cancel = $true }
     }
 })
@@ -76,6 +77,7 @@ $timer.Start()
 $sync.Window.Add_ContentRendered({ Start-WAKSystemInfo })
 
 Write-WAKLog -Message "WinAppKit $($sync.Version) started on $env:COMPUTERNAME as $env:USERDOMAIN\$env:USERNAME."
+Write-WAKLog -Message "Launch: $(if ($env:WAK_LAUNCH) { $env:WAK_LAUNCH } else { 'console already elevated' }). Execution policy: $script:WAKPolicy."
 
 [void]$sync.Window.ShowDialog()
 

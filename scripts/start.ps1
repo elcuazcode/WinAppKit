@@ -15,6 +15,9 @@ if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') {
     return
 }
 
+# Error messages follow the Windows display language unless the thread is switched to English
+[Threading.Thread]::CurrentThread.CurrentUICulture = 'en-US'
+
 # Elevation. Launched from a file the file is relaunched; launched through irm | iex there is no
 # file, so the elevated process downloads the script again from the same URL.
 $isAdmin = ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
@@ -25,6 +28,7 @@ if (-not $isAdmin) {
     } else {
         "[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12; irm '$script:WAKSourceUrl' | iex"
     }
+    $command = "`$env:WAK_LAUNCH = 'elevated by the UAC prompt'; $command"
     $encoded = [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($command))
     try {
         Start-Process powershell.exe -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-EncodedCommand", $encoded) -Verb RunAs -ErrorAction Stop
@@ -46,6 +50,7 @@ if ([Threading.Thread]::CurrentThread.GetApartmentState() -ne 'STA') {
 # irm | iex from an already elevated console skips both relaunches above, so the process keeps the
 # machine's execution policy. Restricted, the Windows client default, does not stop iex but does
 # stop the .ps1 files the Chocolatey installer runs. Process scope changes nothing permanent.
+$script:WAKPolicy = "{0} (CurrentUser: {1}, LocalMachine: {2})" -f (Get-ExecutionPolicy), (Get-ExecutionPolicy -Scope CurrentUser), (Get-ExecutionPolicy -Scope LocalMachine)
 try {
     Set-ExecutionPolicy -ExecutionPolicy Bypass -Scope Process -Force -ErrorAction Stop
 } catch {
